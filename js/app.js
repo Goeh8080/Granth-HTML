@@ -642,7 +642,7 @@ function bindGallery() {
       items.sort(function (a, b) { return b.at - a.at; });
       box.innerHTML = items.length ? items.map(function (it, i) {
         var prev = it.thumb ? '<img src="' + it.thumb + '" alt="">' : (it.type.indexOf('image/') === 0 ? '<img src="' + URL.createObjectURL(it.blob) + '" alt="">' : '<span style="font-family:var(--display);font-size:22px">PDF</span>');
-        return '<div class="card album-item entry" style="--i:' + Math.min(i, 12) + '"><button class="ph" style="width:100%;border:0" data-album-open="' + esc(it.id) + '">' + prev + '</button><h4>' + esc(it.name) + '</h4><div class="actions"><button class="btn small" data-album-open="' + esc(it.id) + '">खोलें</button><button class="btn small" data-album-del="' + esc(it.id) + '" aria-label="हटाएँ">' + icon('trash') + '</button></div></div>';
+        return '<div class="card album-item entry" style="--i:' + Math.min(i, 12) + '"><button class="ph" style="width:100%;border:0" data-album-open="' + esc(it.id) + '">' + prev + '</button><h4>' + esc(it.name) + '</h4><div class="actions"><button class="btn small" data-album-open="' + esc(it.id) + '">खोलें</button><button class="btn small" data-album-share="' + esc(it.id) + '" aria-label="शेयर">' + icon('share') + '</button><button class="btn small" data-album-del="' + esc(it.id) + '" aria-label="हटाएँ">' + icon('trash') + '</button></div></div>';
       }).join('') : '<div class="empty" style="grid-column:1/-1">अभी कोई फ़ाइल नहीं है। "फ़ाइल जोड़ें" से PDF या फ़ोटो रखें, या बनाई हुई PDF यहाँ सेव करें।</div>';
       box._items = items;
     });
@@ -653,7 +653,8 @@ function bindGallery() {
     Promise.all(files.map(function (f) { return idbPut({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), name: f.name, type: f.type || 'application/octet-stream', blob: f, at: Date.now() }); })).then(function () { toast('App Album में सेव हो गया'); draw(); });
   });
   box.addEventListener('click', function (e) {
-    var o = e.target.closest('[data-album-open]'), d = e.target.closest('[data-album-del]');
+    var o = e.target.closest('[data-album-open]'), d = e.target.closest('[data-album-del]'), shb = e.target.closest('[data-album-share]');
+    if (shb) { var sit = items.filter(function (x) { return x.id === shb.getAttribute('data-album-share'); })[0]; if (sit) shareAlbumItem(sit); return; }
     var items = box._items || [];
     if (d) { idbDel(d.getAttribute('data-album-del')).then(draw); return; }
     if (!o) return;
@@ -699,6 +700,7 @@ var chat = lsGet('granth-chat', []);
 V.ai = function () {
   var sugg = ((S.content && S.content.sections && S.content.sections.ai_suggestions && S.content.sections.ai_suggestions.items) || []).slice(0, 6);
   var h = head('तत्त्व AI', 'ग्रंथों के प्रमाण के साथ जवाब', 'saffron', 'sparkles');
+  h += '<div class="ai-tools entry" id="aiTools" style="--i:1"><button type="button" class="chip" data-quiz-start>' + icon('help') + ' ज्ञान चर्चा</button></div>';
   if (!chat.length && sugg.length) h += '<div class="sugg entry" style="--i:1">' + sugg.map(function (s) { return '<button class="chip" data-sugg="' + esc(s.title) + '">' + esc(s.title) + '</button>'; }).join('') + '</div>';
   h += '<div class="chat" id="chat">' + chat.map(msgHtml).join('') + (chat.length ? '' : '<div class="msg bot">सत साहेब जी 🙏 कोई भी प्रश्न पूछें, मैं ग्रंथों के प्रमाण के साथ जवाब दूँगा।</div>') + '</div>';
   h += '<form class="composer" id="composer"><textarea id="ask" rows="1" placeholder="अपना प्रश्न लिखें…"></textarea><button type="submit" aria-label="भेजें">' + icon('send') + '</button></form>';
@@ -782,7 +784,7 @@ function bindFeedback() {
     if (f.image.files[0]) fd.append('image', f.image.files[0], f.image.files[0].name);
     var btn = $('#fbSend'); btn.disabled = true; $('#fbMsg').textContent = 'भेजा जा रहा है…';
     (Auth.user ? Auth.token() : Promise.resolve(null)).then(function (tok) {
-      return fetch(ADMIN + '/feedback', { method: 'POST', body: fd, headers: tok ? { Authorization: 'Bearer ' + tok } : {} });
+      return fetch(ADMIN + '/feedback', { method: 'POST', body: fd, headers: appKeyHeaders(tok ? { Authorization: 'Bearer ' + tok } : {}) });
     }).then(function (r) {
       btn.disabled = false;
       if (r.ok) { $('#fbMsg').textContent = 'धन्यवाद! आपका फ़ीडबैक भेज दिया गया।'; f.message.value = ''; lsSet('granth-feedback-draft', {}); loadMyFeedback(); }
@@ -795,7 +797,7 @@ function loadMyFeedback() {
   var box = $('#fbMine'); if (!box) return;
   if (!Auth.user) { box.innerHTML = '<div class="card note"><p>एडमिन का जवाब देखने के लिए Google से लॉगिन करें।</p><div class="actions"><button class="btn small" data-go="account">लॉगिन</button></div></div>'; return; }
   box.innerHTML = '<div class="skel"></div>';
-  Auth.token().then(function (tok) { return fetch(ADMIN + '/feedback/my?include_seen=1&limit=20', { headers: { Authorization: 'Bearer ' + tok } }); })
+  Auth.token().then(function (tok) { return fetch(ADMIN + '/feedback/my?include_seen=1&limit=20', { headers: appKeyHeaders({ Authorization: 'Bearer ' + tok }) }); })
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (j) {
       var items = j.items || j.feedback || j.data || [];
@@ -807,6 +809,10 @@ function loadMyFeedback() {
 }
 
 /* ---------------- auth + profile ---------------- */
+// X-App-Key: Flutter sends it only when APP_KEY is compiled in (default empty = header omitted).
+var APP_KEY = 'gak_ff853bccc0e8d708c67fb441bf92d4dc56d4a60166e4701d0c96be821b206e26';
+function appKeyHeaders(h) { h = h || {}; if (APP_KEY) h['X-App-Key'] = APP_KEY; return h; }
+function profileHeaders(tok, json) { var h = { Authorization: 'Bearer ' + tok }; if (json) h['Content-Type'] = 'application/json'; return appKeyHeaders(h); }
 var Auth = { user: null, ready: false, idToken: null, fb: null, loading: null };
 function loadFirebase() {
   if (Auth.loading) return Auth.loading;
@@ -862,7 +868,7 @@ function afterSignIn() {
   checkUserMessages();
   if (Profile.checked) return;
   Profile.checked = true;
-  Auth.token().then(function (tok) { return fetch(ADMIN + '/user/profile', { headers: { Authorization: 'Bearer ' + tok } }); })
+  Auth.token().then(function (tok) { return fetch(ADMIN + '/user/profile', { headers: profileHeaders(tok, false) }); })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (j) {
       if (!j) return;
@@ -943,7 +949,7 @@ function openProfile(edit) {
     var body = { name: st.name.trim(), surname: st.surname.trim(), mobile: st.mobile.trim(), age: st.age, country: st.country, state: st.state, district: st.district || st.city, city: st.city };
     Auth.token().then(function (tok) {
       body.id_token = tok;
-      return fetch(ADMIN + '/user/profile', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) });
+      return fetch(ADMIN + '/user/profile', { method: 'POST', headers: profileHeaders(tok, true), body: JSON.stringify(body) });
     }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
         if (res.ok) { Profile.data = res.j.profile || body; closeSheet(); toast('प्रोफ़ाइल सहेजी गई'); if (S.route.name === 'account') render(); }
@@ -1066,13 +1072,14 @@ function buildPdf(pages) {
 function dataUrlBytes(u) { var b = atob(u.split(',')[1]); var a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
 
 function renderPramanPages(list, title) {
-  var W = 1240, H = 1754, M = 90;
+  var W = 1240, H = 1754, M = pdfStyle() === 'compact' ? 54 : 90;
+  var pdfLook = pdfStyle();
   return Promise.all([document.fonts.load('600 40px NotoDeva'), document.fonts.load('44px YatraOne'), document.fonts.load('36px TiroDeva')].map(function (p) { return p.catch(function () {}); }))
     .then(function () { return Promise.all(list.map(function (p) { return loadImg(p.image_path ? mediaUrl(p.image_path) : ''); })); })
     .then(function (imgs) {
       var pages = [], cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       var ctx = cv.getContext('2d');
-      function newPage() { ctx.fillStyle = '#FFFDF8'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#8B1E24'; ctx.fillRect(0, 0, W, 18); ctx.fillStyle = '#E8821A'; ctx.fillRect(0, 18, W, 6); return 90; }
+      function newPage() { ctx.fillStyle = '#FFFDF8'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#8B1E24'; ctx.fillRect(0, 0, W, 18); ctx.fillStyle = '#E8821A'; ctx.fillRect(0, 18, W, 6); if (pdfLook === 'card') { ctx.strokeStyle = '#E2CFA9'; ctx.lineWidth = 3; ctx.strokeRect(36, 44, W - 72, H - 96); } return pdfLook === 'compact' ? 60 : 90; }
       function finish() {
         ctx.fillStyle = '#8B6A4A'; ctx.font = '24px NotoDeva'; ctx.textAlign = 'center'; ctx.fillText('ग्रंथ प्रबंधन · ' + pages.length * 0 + (pages.length + 1), W / 2, H - 40); ctx.textAlign = 'left';
         pages.push({ data: dataUrlBytes(cv.toDataURL('image/jpeg', 0.86)), w: W, h: H });
@@ -1200,7 +1207,7 @@ function pdfDone(blob, name) {
     else if (k === 'with') { closeSheet(); openWithSheet({ title: name.replace(/\.pdf$/, ''), blob: blob }); }
     else if (k === 'save') { downloadBlob(blob, name); track('pdf_download'); }
     else if (k === 'album') { idbPut({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), name: name, type: 'application/pdf', blob: blob, at: Date.now() }).then(function () { toast('App Album में सेव हो गया'); }); }
-    else if (k === 'hl') { closeSheet(); openViewer('Highlight PDF', 'highlighter/index.html', null); }
+    else if (k === 'hl') { closeSheet(); sendToHighlighter(blob, name); }
     else closeSheet();
   });
 }
@@ -1243,9 +1250,9 @@ function track(name, id) { var k = name + '|' + (id || ''); pending[k] = (pendin
 function flushEvents() {
   if (S.config && S.config.flags && S.config.flags.analytics_enabled === false) return;
   var ev = Object.keys(pending).map(function (k) { var p = k.split('|'); return { name: p[0], id: p[1] || undefined, n: pending[k] }; });
-  var body = { v: 1, batch_id: iid().slice(0, 16), iid: iid(), app: APP_VERSION + '+3', app_version: APP_VERSION, build: 3, os: 'web', platform: 'web', sdk: 0, sessions: 1, events: [{ name: 'app_open', n: 1 }].concat(ev) };
+  var body = { v: 1, batch_id: iid().slice(0, 16), iid: iid(), app: APP_VERSION + '+3', app_version: APP_VERSION, build: 3, os: 'web', platform: 'web', sdk: 0, sessions: 1, fg_s: (function () { fgTick(); var v = Math.min(21600, Math.round(fgMs / 1000)); fgMs = 0; lsSet('granth-fg-ms', 0); return v; })(), day: new Date().toISOString().slice(0, 10), events: [{ name: 'app_open', n: 1 }].concat(ev) };
   pending = {}; lsSet('granth-ev', pending);
-  try { fetch(ADMIN + '/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(function () {}); } catch (e) {}
+  try { fetch(ADMIN + '/events', { method: 'POST', headers: appKeyHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body), keepalive: true }).catch(function () {}); } catch (e) {}
 }
 
 /* ---------------- render ---------------- */
@@ -1264,7 +1271,10 @@ function render(back) {
   if (r.name === 'ai') bindAi();
   if (r.name === 'feedback') bindFeedback();
   if (r.name === 'account') bindAccount();
-  if (r.name === 'settings') bindSettings();
+  if (r.name === 'settings') { bindSettings(); bindSettingsX(); }
+  if (r.name === 'topics' || r.name === 'granths' || r.name === 'pramans') { var qi = $('#q'); if (qi) attachSearchAssist(qi); }
+  if (r.name === 'ai') bindAiX();
+  presenceNav();
   if (r.name === 'highlighter') bindHighlighter();
   window.scrollTo(0, 0);
 }
@@ -1321,7 +1331,7 @@ function checkUserMessages() {
   messagesCheckedFor = Auth.user.uid;
   Auth.token().then(function (tok) {
     if (!tok) return null;
-    return fetch(ADMIN + '/user/messages?include_seen=0', { headers: { Authorization: 'Bearer ' + tok }, cache: 'no-store' });
+    return fetch(ADMIN + '/user/messages?include_seen=0', { headers: appKeyHeaders({ Authorization: 'Bearer ' + tok }), cache: 'no-store' });
   }).then(function (r) { return r && r.ok ? r.json() : null; }).then(function (j) {
     var items = j && Array.isArray(j.items) ? j.items.filter(function (m) { return m && m.id != null; }) : [];
     if (!items.length) return;
@@ -1337,7 +1347,7 @@ function checkUserMessages() {
       onClose: function () {
         if (!ids.length || !Auth.user) return;
         Auth.token().then(function (tok) {
-          return fetch(ADMIN + '/user/messages/ack', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ids: ids }) });
+          return fetch(ADMIN + '/user/messages/ack', { method: 'POST', headers: appKeyHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }), body: JSON.stringify({ ids: ids, id_token: tok }) });
         }).catch(function () {});
       }
     });
@@ -1361,6 +1371,767 @@ function checkAppUpdate() {
   }).catch(function () {});
 }
 
+
+/* ================= AD-47: Flutter parity additions ================= */
+var PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.granth.app.user';
+I.bell = '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>';
+I.up = '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>';
+I.down = '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>';
+I.clock = '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>';
+I.refresh = '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>';
+I.grid = '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>';
+I.help = '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>';
+
+/* ---------- display prefs ---------- */
+function fontScale() { var v = parseFloat(lsGet('granth-font-scale', 1)); if (!(v >= 0.85 && v <= 1.35)) v = 1; return v; }
+function layoutPref() { return lsGet('granth-layout', 'grid') === 'list' ? 'list' : 'grid'; }
+function pdfStyle() { var v = lsGet('granth-pdf-style', 'classic'); return v === 'compact' || v === 'card' ? v : 'classic'; }
+function applyDisplayPrefs() {
+  var root = document.documentElement;
+  root.style.setProperty('--font-scale', String(fontScale()));
+  root.classList.toggle('layout-list', layoutPref() === 'list');
+  root.classList.toggle('layout-grid', layoutPref() === 'grid');
+}
+applyDisplayPrefs();
+
+/* ---------- pinch / pan / double-tap / wheel zoom viewer (1x .. 8x) ---------- */
+function openLightbox(src) {
+  closeViewer();
+  var v = document.createElement('div'); v.className = 'viewer';
+  v.innerHTML = '<div class="viewer-bar"><button class="mast-btn" data-vclose aria-label="बंद">' + icon('back') + '</button><h3>प्रमाण</h3></div>' +
+    '<div class="lightbox zoomable"><img src="' + esc(src) + '" alt="" draggable="false"><span class="zoom-level" hidden></span><button type="button" class="zoom-pill" hidden>ज़ूम रीसेट · 1×</button></div>';
+  document.body.appendChild(v); viewerEl = v;
+  attachZoom(v.querySelector('.lightbox'), v.querySelector('img'), v.querySelector('.zoom-pill'), v.querySelector('.zoom-level'));
+  v.querySelector('[data-vclose]').addEventListener('click', function () { if (history.state && history.state.viewer) history.back(); else closeViewer(); });
+  history.pushState({ viewer: 1 }, '');
+}
+
+function attachZoom(stage, img, pill, level) {
+  var MIN = 1, MAX = 8, DBL = 2.5;
+  var s = 1, tx = 0, ty = 0;           // image top-left = stage centre-fit + (tx, ty), scaled by s
+  var bw = 0, bh = 0, sw = 0, sh = 0;   // fitted image size, stage size
+  var pts = {}, pinch = null, pan = null, moved = false, lastTap = 0, lastTapX = 0, lastTapY = 0, raf = 0;
+  var animOff = 0;
+
+  function measure() {
+    sw = stage.clientWidth; sh = stage.clientHeight;
+    var nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+    var k = Math.min(sw / nw, sh / nh);
+    bw = nw * k; bh = nh * k;
+    img.style.width = bw + 'px'; img.style.height = bh + 'px';
+    clamp(); draw();
+  }
+  function clamp() {
+    if (s < MIN) s = MIN; if (s > MAX) s = MAX;
+    var w = bw * s, h = bh * s;
+    var baseX = (sw - w) / 2, baseY = (sh - h) / 2;
+    if (w <= sw) tx = 0; else tx = Math.min(-baseX, Math.max(sw - w - baseX, tx));
+    if (h <= sh) ty = 0; else ty = Math.min(-baseY, Math.max(sh - h - baseY, ty));
+    // store base for draw
+    clamp.bx = baseX; clamp.by = baseY;
+  }
+  function draw() {
+    if (raf) return;
+    raf = requestAnimationFrame(function () {
+      raf = 0;
+      img.style.transform = 'translate3d(' + (clamp.bx + tx).toFixed(2) + 'px,' + (clamp.by + ty).toFixed(2) + 'px,0) scale(' + s.toFixed(4) + ')';
+      var zoomed = s > 1.05;
+      pill.hidden = !zoomed; level.hidden = !zoomed;
+      if (zoomed) level.textContent = s.toFixed(1).replace(/\.0$/, '') + '×';
+    });
+  }
+  function animate() {
+    img.classList.add('anim'); clearTimeout(animOff);
+    animOff = setTimeout(function () { img.classList.remove('anim'); }, 240);
+  }
+  function local(cx, cy) { var r = stage.getBoundingClientRect(); return { x: cx - r.left, y: cy - r.top }; }
+  function zoomAt(ns, fx, fy, anim) {
+    ns = Math.max(MIN, Math.min(MAX, ns));
+    // point under (fx, fy) stays fixed
+    var ix = (fx - clamp.bx - tx) / s, iy = (fy - clamp.by - ty) / s;
+    var nbx = (sw - bw * ns) / 2, nby = (sh - bh * ns) / 2;
+    tx = fx - nbx - ix * ns; ty = fy - nby - iy * ns;
+    s = ns;
+    if (s <= 1.001) { s = 1; tx = 0; ty = 0; }
+    clamp();
+    if (anim) animate();
+    draw();
+  }
+  function reset(anim) { s = 1; tx = 0; ty = 0; clamp(); if (anim) animate(); draw(); }
+  function ids() { return Object.keys(pts); }
+
+  stage.addEventListener('pointerdown', function (e) {
+    if (e.target === pill) return;
+    stage.setPointerCapture && stage.setPointerCapture(e.pointerId);
+    var p = local(e.clientX, e.clientY);
+    pts[e.pointerId] = p;
+    var k = ids();
+    moved = false;
+    if (k.length === 2) {
+      var a = pts[k[0]], b = pts[k[1]];
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: s };
+      pan = null;
+    } else if (k.length === 1) {
+      pan = { x: p.x, y: p.y, tx: tx, ty: ty, t: Date.now() };
+    }
+    stage.classList.add('dragging');
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!pts[e.pointerId]) return;
+    var p = local(e.clientX, e.clientY);
+    pts[e.pointerId] = p;
+    var k = ids();
+    if (pinch && k.length >= 2) {
+      var a = pts[k[0]], b = pts[k[1]];
+      var d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      zoomAt(pinch.s * d / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2, false);
+      moved = true;
+      return;
+    }
+    if (pan && k.length === 1) {
+      var dx = p.x - pan.x, dy = p.y - pan.y;
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+      if (s > 1.001) { tx = pan.tx + dx; ty = pan.ty + dy; clamp(); draw(); }
+    }
+  });
+  function up(e) {
+    if (!pts[e.pointerId]) return;
+    var p = local(e.clientX, e.clientY);
+    delete pts[e.pointerId];
+    var k = ids();
+    if (pinch && k.length < 2) {
+      pinch = null;
+      if (s < 1.05) reset(true);
+      if (k.length === 1) { var q = pts[k[0]]; pan = { x: q.x, y: q.y, tx: tx, ty: ty, t: Date.now() }; }
+    }
+    if (k.length === 0) {
+      stage.classList.remove('dragging');
+      var wasPan = pan; pan = null;
+      if (e.type === 'pointercancel' || !wasPan) return;
+      if (!moved && Date.now() - wasPan.t < 400) {
+        var now = Date.now();
+        if (now - lastTap < 320 && Math.hypot(p.x - lastTapX, p.y - lastTapY) < 36) {
+          lastTap = 0;
+          if (s > 1.05) reset(true); else zoomAt(DBL, p.x, p.y, true);
+        } else { lastTap = now; lastTapX = p.x; lastTapY = p.y; }
+      }
+    }
+  }
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
+  stage.addEventListener('dblclick', function (e) { e.preventDefault(); });
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var p = local(e.clientX, e.clientY);
+    var f = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0018));
+    zoomAt(s * f, p.x, p.y, false);
+  }, { passive: false });
+  pill.addEventListener('click', function (e) { e.stopPropagation(); reset(true); });
+  if (img.complete && img.naturalWidth) measure();
+  img.addEventListener('load', measure);
+  window.addEventListener('resize', measure);
+  clamp.bx = 0; clamp.by = 0;
+  stage._zoom = { get: function () { return s; }, zoomAt: zoomAt, reset: reset };
+}
+
+/* ---------- Play Store install banner ---------- */
+function installBanner() {
+  if (lsGet('granth-web-install-dismissed', null) === '1' || lsGet('granth-web-install-dismissed', null) === 1) return;
+  if ($('#installBanner')) return;
+  var b = document.createElement('div'); b.className = 'install-banner'; b.id = 'installBanner';
+  b.innerHTML = '<img src="icons/Icon-192.png" alt=""><span class="ib-text"><b>ग्रंथ प्रबंधन ऐप Play Store से इंस्टॉल करें</b><small>Install Granth Prabandhan from Play Store</small></span>' +
+    '<a class="ib-install" id="ibInstall" href="' + PLAY_STORE + '" target="_blank" rel="noopener noreferrer">Install</a>' +
+    '<button type="button" class="ib-close" id="ibClose" aria-label="बंद करें" title="बंद करें">' + icon('x') + '</button>';
+  var app = $('#app'); app.insertBefore(b, app.firstChild);
+  $('#ibClose').addEventListener('click', function () { lsSet('granth-web-install-dismissed', '1'); b.remove(); });
+}
+
+/* ---------- search history + live suggestions ---------- */
+var SH_KEY = 'granth-search-history';
+function searchHistory() {
+  var v = lsGet(SH_KEY, []); if (!Array.isArray(v)) return [];
+  var seen = {};
+  return v.filter(function (q) { return typeof q === 'string' && q.trim(); }).map(function (q) { return q.trim(); }).filter(function (q) { var k = q.toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; }).slice(0, 5);
+}
+function rememberSearch(q) {
+  q = String(q || '').trim(); if (q.length < 2) return;
+  var next = [q].concat(searchHistory().filter(function (v) { return v.toLowerCase() !== q.toLowerCase(); })).slice(0, 5);
+  lsSet(SH_KEY, next);
+}
+function suggestItems(q) {
+  var s = norm(q); if (!s) return [];
+  var out = [];
+  S.topics.forEach(function (t) { if (norm(t.title).indexOf(s) >= 0) out.push({ kind: 'topic', id: t.id, title: t.title, sub: 'विषय · ' + (S.pramansByTopic[t.id] || []).length + ' प्रमाण', href: '#/pramans?topic=' + encodeURIComponent(t.id), starts: norm(t.title).indexOf(s) === 0 }); });
+  S.granths.forEach(function (g) { if (norm(g.title).indexOf(s) >= 0 || norm(g.author).indexOf(s) >= 0) out.push({ kind: 'granth', id: g.id, title: g.title, sub: 'ग्रन्थ' + (g.author ? ' · ' + g.author.trim() : ''), href: '#/pramans?granth=' + encodeURIComponent(g.id), starts: norm(g.title).indexOf(s) === 0 }); });
+  S.pramans.forEach(function (p) { if (norm(p.title).indexOf(s) >= 0 || norm(p.description).indexOf(s) >= 0) out.push({ kind: 'praman', id: p.id, title: p.title, sub: [p.granth_title, p.topic_title].filter(Boolean).join(' · '), href: '#/pramans?id=' + encodeURIComponent(p.id), starts: norm(p.title).indexOf(s) === 0 }); });
+  out.sort(function (a, b) { return (b.starts ? 1 : 0) - (a.starts ? 1 : 0); });
+  return out.slice(0, 8);
+}
+function attachSearchAssist(input, redraw) {
+  if (!input || input._assist) return;
+  input._assist = true;
+  var box = document.createElement('div'); box.className = 'search-assist';
+  var wrap = input.closest('.search') || input.parentNode;
+  wrap.parentNode.insertBefore(box, wrap.nextSibling);
+  function draw() {
+    var q = input.value.trim();
+    if (!q) {
+      var h = searchHistory();
+      box.innerHTML = h.length ? '<div class="sa-head"><span>हाल की खोज</span><button type="button" data-sh-clear>मिटाएँ</button></div><div class="chips">' + h.map(function (x) { return '<button type="button" class="chip" data-sh="' + esc(x) + '">' + icon('clock') + ' ' + esc(x) + '</button>'; }).join('') + '</div>' : '';
+      return;
+    }
+    var items = suggestItems(q);
+    box.innerHTML = items.length ? '<div class="suggest">' + items.map(function (it) {
+      return '<button type="button" data-sg="' + esc(it.href) + '"><span class="num">' + icon(it.kind === 'topic' ? 'list' : it.kind === 'granth' ? 'book' : 'image') + '</span><span class="grow"><b>' + esc(it.title) + '</b>' + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</span></button>';
+    }).join('') + '</div>' : '';
+  }
+  input.addEventListener('input', draw);
+  input.addEventListener('focus', draw);
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { rememberSearch(input.value); input.blur(); } });
+  input.addEventListener('change', function () { rememberSearch(input.value); });
+  box.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  box.addEventListener('click', function (e) {
+    var c = e.target.closest('[data-sh-clear]');
+    if (c) { try { localStorage.removeItem(SH_KEY); } catch (x) {} draw(); return; }
+    var h = e.target.closest('[data-sh]');
+    if (h) { input.value = h.getAttribute('data-sh'); rememberSearch(input.value); input.dispatchEvent(new Event('input')); if (redraw) redraw(); draw(); return; }
+    var g = e.target.closest('[data-sg]');
+    if (g) { rememberSearch(input.value); go(g.getAttribute('data-sg')); }
+  });
+  draw();
+}
+
+/* ---------- Highlight PDF auto-pass (IndexedDB) ---------- */
+function pendingHlDb() {
+  return new Promise(function (res, rej) {
+    var r = indexedDB.open('granth_pending_highlight_pdf', 1);
+    r.onupgradeneeded = function () { if (!r.result.objectStoreNames.contains('pdf')) r.result.createObjectStore('pdf'); };
+    r.onsuccess = function () { res(r.result); };
+    r.onerror = function () { rej(r.error); };
+  });
+}
+function sendToHighlighter(blob, name) {
+  return pendingHlDb().then(function (db) {
+    return new Promise(function (res, rej) {
+      var tx = db.transaction('pdf', 'readwrite');
+      tx.objectStore('pdf').put({ blob: blob, name: name || 'granth.pdf', type: 'application/pdf', at: Date.now() }, 'pending');
+      tx.oncomplete = res; tx.onerror = function () { rej(tx.error); };
+    });
+  }).then(function () { openViewer('Highlight PDF', 'highlighter/index.html?autoload=1', null, true); }, function () { openViewer('Highlight PDF', 'highlighter/index.html', null, true); });
+}
+
+/* ---------- album share ---------- */
+function shareAlbumItem(it) {
+  var file = new File([it.blob], it.name || 'file', { type: it.type || it.blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: it.name }).catch(function () {});
+  else downloadBlob(it.blob, it.name || 'file');
+}
+
+/* ---------- settings: sync / offline ---------- */
+function fmtWhen(ts) {
+  if (!ts) return 'अभी सिंक नहीं हुआ';
+  try { return new Date(ts).toLocaleString('hi-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (e) { return new Date(ts).toLocaleString(); }
+}
+function fmtBytes(n) { if (!n) return '0 KB'; if (n < 1048576) return (n / 1024).toFixed(0) + ' KB'; return (n / 1048576).toFixed(1) + ' MB'; }
+function cacheStats() {
+  var out = { files: 0, images: 0, bytes: 0 };
+  if (!window.caches) return Promise.resolve(out);
+  return caches.keys().then(function (keys) {
+    return Promise.all(keys.filter(function (k) { return k.indexOf('granth-html-') === 0; }).map(function (k) {
+      return caches.open(k).then(function (c) {
+        return c.keys().then(function (reqs) {
+          out.files += reqs.length;
+          return Promise.all(reqs.map(function (rq) {
+            if (/\.(png|jpe?g|webp|gif)(\?|$)/i.test(rq.url) || rq.url.indexOf('/web-proxy/') >= 0) out.images++;
+            return c.match(rq).then(function (res) { return res ? res.clone().blob().then(function (b) { out.bytes += b.size; }) : null; }).catch(function () {});
+          }));
+        });
+      });
+    }));
+  }).then(function () { return out; }).catch(function () { return out; });
+}
+function syncNow() {
+  var jobs = [
+    fetchJson(PROXY + '/api/index.php?request=getTopics', { cache: 'reload' }),
+    fetchJson(PROXY + '/api/index.php?request=getGranths', { cache: 'reload' }),
+    fetchJson(PROXY + '/api/index.php?request=getPramans', { cache: 'reload' })
+  ];
+  return Promise.all(jobs).then(function (r) {
+    S.topics = r[0].data || []; S.granths = r[1].data || []; S.pramans = r[2].data || []; S.source = 'live';
+    try { localStorage.setItem('granth-catalog', JSON.stringify({ topics: S.topics, granths: S.granths, pramans: S.pramans, at: Date.now() })); } catch (e) {}
+    lsSet('granth-last-sync', Date.now());
+    indexData();
+    return Promise.all([
+      fetchJson(ADMIN + '/config.json', { cache: 'reload' }).then(function (j) { S.config = j; lsSet('granth-config', j); }).catch(function () {}),
+      fetchJson(ADMIN + '/content/manifest.json', { cache: 'reload' }).then(function (j) { S.content = j; lsSet('granth-content', j); }).catch(function () {})
+    ]);
+  }).then(function () {
+    if (!window.caches) return;
+    return caches.keys().then(function (keys) {
+      var k = keys.filter(function (x) { return x.indexOf('granth-html-') === 0; })[0];
+      if (!k) return;
+      return caches.open(k).then(function (c) {
+        return Promise.all(['./', './index.html', './js/app.js', './css/app.css', './data/topics.json', './data/granths.json', './data/pramans.json'].map(function (u) { return c.add(new Request(u, { cache: 'reload' })).catch(function () {}); }));
+      });
+    });
+  });
+}
+function clearImageCache() {
+  if (!window.caches) return Promise.resolve(0);
+  var n = 0;
+  return caches.keys().then(function (keys) {
+    return Promise.all(keys.map(function (k) {
+      return caches.open(k).then(function (c) {
+        return c.keys().then(function (reqs) {
+          return Promise.all(reqs.map(function (rq) {
+            var u = rq.url;
+            if (/\.(png|jpe?g|webp|gif)(\?|$)/i.test(u) && !/\/(icons|assets)\//.test(u) || u.indexOf('/web-proxy/uploads') >= 0) { n++; return c.delete(rq); }
+            return null;
+          }));
+        });
+      });
+    }));
+  }).then(function () { return n; });
+}
+function lastSyncAt() {
+  var v = lsGet('granth-last-sync', null);
+  if (v) return v;
+  var c = lsGet('granth-catalog', null);
+  return c && c.at ? c.at : null;
+}
+
+/* ---------- notifications (admin messages + feedback replies) ---------- */
+var Notif = { count: 0, msgs: [], fb: [] };
+function fetchNotifs() {
+  if (!Auth.user) { Notif.msgs = []; Notif.fb = []; Notif.count = 0; updateBadge(); return Promise.resolve(); }
+  return Auth.token().then(function (tok) {
+    var h = { Authorization: 'Bearer ' + tok };
+    return Promise.all([
+      fetch(ADMIN + '/user/messages?include_seen=1', { headers: appKeyHeaders(h), cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+      fetch(ADMIN + '/feedback/my?include_seen=1&limit=50', { headers: appKeyHeaders(h), cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    ]);
+  }).then(function (r) {
+    Notif.msgs = r[0] && Array.isArray(r[0].items) ? r[0].items : [];
+    var f = r[1] ? (r[1].items || r[1].feedback || r[1].data || []) : [];
+    Notif.fb = Array.isArray(f) ? f : [];
+    var unreadMsg = Notif.msgs.filter(function (m) { return !(m.seen === true || m.seen === 1 || m.seen === '1'); }).length;
+    var unreadFb = Notif.fb.filter(function (m) { return (m.admin_reply || m.reply) && !(m.seen === true || m.seen === 1 || m.seen === '1'); }).length;
+    Notif.count = unreadMsg + unreadFb;
+    updateBadge();
+  }).catch(function () {});
+}
+function updateBadge() {
+  var b = $('#settingsBadge');
+  if (!b) { var btn = $('[data-go="settings"].mast-btn'); if (btn) { b = document.createElement('span'); b.className = 'mast-badge'; b.id = 'settingsBadge'; btn.appendChild(b); } }
+  if (b) { b.hidden = !Notif.count; b.textContent = Notif.count > 9 ? '9+' : String(Notif.count); }
+  var f = $('#notifFolderBadge'); if (f) { f.hidden = !Notif.count; f.textContent = String(Notif.count); }
+}
+function ackNotifs() {
+  if (!Auth.user) return;
+  var mids = Notif.msgs.filter(function (m) { return !(m.seen === true || m.seen === 1) && parseInt(m.id, 10) > 0; }).map(function (m) { return parseInt(m.id, 10); }).slice(0, 50);
+  var fids = Notif.fb.filter(function (m) { return (m.admin_reply || m.reply) && !(m.seen === true || m.seen === 1) && parseInt(m.id, 10) > 0; }).map(function (m) { return parseInt(m.id, 10); }).slice(0, 50);
+  Auth.token().then(function (tok) {
+    var h = appKeyHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok });
+    var jobs = [];
+    if (mids.length) jobs.push(fetch(ADMIN + '/user/messages/ack', { method: 'POST', headers: h, body: JSON.stringify({ ids: mids, id_token: tok }) }).catch(function () {}));
+    if (fids.length) jobs.push(fetch(ADMIN + '/feedback/my/ack', { method: 'POST', headers: h, body: JSON.stringify({ ids: fids }) }).catch(function () {}));
+    return Promise.all(jobs);
+  }).then(function () { Notif.count = 0; updateBadge(); }).catch(function () {});
+}
+
+/* ---------- settings views ---------- */
+function settingsFoldersHtml() {
+  var folders = [
+    ['display', 'डिस्प्ले', 'PDF स्टाइल, लेआउट, अक्षर का आकार, एनिमेशन', 'sun', 'saffron', '#/settings/display'],
+    ['sync', 'सिंक / ऑफ़लाइन', 'ऑफ़लाइन स्थिति, आख़िरी सिंक, सिंक बटन', 'refresh', 'saffron', '#/settings/sync'],
+    ['downloads', 'डाउनलोड', 'सेव की हुई PDF और फ़ाइलें, App Album', 'download', 'maroon', '#/settings/downloads'],
+    ['notify', 'सूचनाएँ', 'एडमिन के संदेश और फ़ीडबैक के जवाब', 'bell', 'gold', '#/settings/notify'],
+    ['account', 'अकाउंट', Auth.user ? (Auth.user.email || '') : 'Google लॉगिन, आपकी प्रोफ़ाइल', 'user', 'maroon', '#/account'],
+    ['ai', 'तत्त्व AI', 'AI से प्रश्न पूछें, ज्ञान चर्चा', 'sparkles', 'saffron', '#/ai'],
+    ['support', 'सहायता', 'प्रश्न / फ़ीडबैक भेजें, एडमिन का जवाब देखें', 'help', 'maroon', '#/settings/support'],
+    ['album', 'App Album', 'सेव की हुई PDF और तस्वीरें', 'image', 'gold', '#/gallery'],
+    ['about', 'जानकारी', 'नीतियाँ, संपर्क, शेयर, रीसेट, वर्शन', 'info', 'gold', '#/settings/about'],
+    ['terms', 'नियम और शर्तें', 'ऐप इस्तेमाल करने की शर्तें', 'file', 'maroon', '#/settings/terms']
+  ];
+  var flags = (S.config && S.config.flags) || {};
+  return head('सेटिंग', '', 'saffron', 'settings', true) + folders.filter(function (f) { return !(f[0] === 'support' && flags.support_enabled === false) && !(f[0] === 'ai' && flags.ai_enabled === false); }).map(function (f, i) {
+    return '<button class="card tile-row press entry" style="--i:' + i + '" data-href="' + f[5] + '"><span class="ico tone-' + f[4] + '">' + icon(f[3]) + '</span><span class="grow"><b>' + f[1] + (f[0] === 'notify' ? '<span class="badge" id="notifFolderBadge"' + (Notif.count ? '' : ' hidden') + '>' + Notif.count + '</span>' : '') + '</b><small>' + esc(f[2]) + '</small></span><span class="chev">' + icon('chev') + '</span></button>';
+  }).join('');
+}
+function seg(attr, opts, cur) {
+  return '<div class="seg">' + opts.map(function (x) { return '<button type="button" ' + attr + '="' + x[0] + '"' + (String(cur) === String(x[0]) ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>';
+}
+V.settings = function () {
+  var sub = S.route.sub;
+  if (sub === 'display') {
+    var t = themePref(), fs = fontScale();
+    return head('डिस्प्ले', 'थीम, लेआउट, अक्षर का आकार, PDF स्टाइल', 'saffron', 'settings', true) +
+      '<div class="card note"><b>थीम</b><div class="actions">' + seg('data-theme-set', [['light', 'लाइट'], ['dark', 'डार्क'], ['system', 'सिस्टम']], t) + '</div></div>' +
+      '<div class="card note"><b>PDF सेटिंग</b><div class="actions">' + seg('data-pdfstyle', [['classic', 'Classic'], ['compact', 'Compact'], ['card', 'Card']], pdfStyle()) + '</div></div>' +
+      '<div class="card note"><b>लेआउट</b><div class="actions">' + seg('data-layout', [['grid', 'ग्रिड'], ['list', 'सूची']], layoutPref()) + '</div></div>' +
+      '<div class="card note"><b>अक्षर का आकार</b><div class="range-row"><span>अ</span><input type="range" id="fontRange" min="0.85" max="1.35" step="0.05" value="' + fs + '" aria-label="अक्षर का आकार"><b id="fontVal">' + Math.round(fs * 100) + '%</b></div><div class="set-sample" id="fontSample">नमूना: सत ग्रंथों के प्रमाण</div></div>' +
+      '<div class="card note"><b>एनिमेशन</b><div class="actions">' + seg('data-anim', [['1', 'चालू'], ['0', 'कम']], lsGet('granth-anim', true) === false ? '0' : '1') + '</div></div>';
+  }
+  if (sub === 'sync') {
+    var cat = lsGet('granth-catalog', null);
+    return head('सिंक / ऑफ़लाइन', 'ऑफ़लाइन स्थिति, आख़िरी सिंक, सिंक बटन', 'saffron', 'refresh', true) +
+      '<div class="card note" id="syncCard"><div class="kv"><span>सूची</span><b>' + (cat ? 'डिवाइस पर सेव है' : (S.source === 'live' ? 'ऑनलाइन मिली' : 'ऐप के साथ आई')) + '</b></div>' +
+      '<div class="kv"><span>विषय · ग्रन्थ · प्रमाण</span><b>' + S.topics.length + ' · ' + S.granths.length + ' · ' + S.pramans.length + '</b></div>' +
+      '<div class="kv"><span>आख़िरी सिंक</span><b id="syncWhen">' + esc(fmtWhen(lastSyncAt())) + '</b></div>' +
+      '<div class="kv"><span>ऑफ़लाइन सेव फ़ाइलें</span><b id="syncFiles">…</b></div>' +
+      '<div class="kv"><span>कैश साइज़</span><b id="syncSize">…</b></div>' +
+      '<div class="kv"><span>इंटरनेट</span><b>' + (navigator.onLine === false ? 'ऑफ़लाइन' : 'ऑनलाइन') + '</b></div>' +
+      '<div class="actions" style="margin-top:12px"><button class="btn primary" id="syncNow">' + icon('refresh') + 'अभी सिंक करें</button><button class="btn" id="clearImg">' + icon('trash') + 'इमेज कैश साफ़ करें</button></div><p class="sub" id="syncMsg" style="color:var(--muted);margin:8px 0 0"></p></div>' +
+      '<div class="card note"><b>अपने-आप सिंक</b><div class="actions">' + seg('data-autosync', [['1', 'चालू'], ['0', 'बंद']], lsGet('granth-autosync', true) === false ? '0' : '1') + '</div><small style="color:var(--muted)">चालू होने पर ऐप खुलते ही सूची अपने-आप नई हो जाती है।</small></div>';
+  }
+  if (sub === 'downloads') {
+    return head('डाउनलोड', 'सेव की हुई PDF और फ़ाइलें', 'maroon', 'download', true) +
+      '<div class="actions" style="margin:0 0 12px"><label class="btn primary">' + icon('plus') + 'फ़ाइल जोड़ें<input type="file" id="albumAdd" accept="application/pdf,image/*" multiple hidden></label><button class="btn" data-go="highlighter">' + icon('highlighter') + 'Highlight PDF</button></div><div class="album-grid" id="album"></div>';
+  }
+  if (sub === 'notify') {
+    return head('सूचनाएँ', 'एडमिन के संदेश और फ़ीडबैक के जवाब', 'gold', 'bell', true) + '<div id="notifList">' + (Auth.user ? '<div class="skel"></div>' : '<div class="card note"><p>एडमिन के संदेश और जवाब देखने के लिए Google से लॉगिन करें।</p><div class="actions"><button class="btn small" data-go="account">लॉगिन</button></div></div>') + '</div>';
+  }
+  if (sub === 'support') {
+    return V.feedback().replace('फ़ीडबैक</h2>', 'सहायता</h2>');
+  }
+  if (sub === 'terms') {
+    return head('नियम और शर्तें', 'ऐप इस्तेमाल करने की शर्तें', 'maroon', 'file', true) +
+      '<a class="card tile-row press" href="terms/"><span class="ico tone-maroon">' + icon('file') + '</span><span class="grow"><b>नियम और शर्तें</b><small>Terms of Use</small></span><span class="chev">' + icon('chev') + '</span></a>' +
+      '<a class="card tile-row press" href="privacy/"><span class="ico tone-saffron">' + icon('shield') + '</span><span class="grow"><b>गोपनीयता नीति</b><small>Privacy Policy</small></span><span class="chev">' + icon('chev') + '</span></a>' +
+      '<a class="card tile-row press" href="about/"><span class="ico tone-gold">' + icon('info') + '</span><span class="grow"><b>ऐप के बारे में</b><small>About</small></span><span class="chev">' + icon('chev') + '</span></a>';
+  }
+  if (sub === 'about') {
+    return head('जानकारी', 'नीतियाँ, संपर्क, शेयर, रीसेट, वर्शन', 'gold', 'info', true) +
+      '<a class="card tile-row press" href="privacy/"><span class="ico tone-maroon">' + icon('shield') + '</span><span class="grow"><b>गोपनीयता नीति</b></span></a>' +
+      '<a class="card tile-row press" href="terms/"><span class="ico tone-saffron">' + icon('file') + '</span><span class="grow"><b>नियम और शर्तें</b></span></a>' +
+      '<a class="card tile-row press" href="about/"><span class="ico tone-gold">' + icon('info') + '</span><span class="grow"><b>ऐप के बारे में</b></span></a>' +
+      '<button class="card tile-row press" id="shareApp"><span class="ico tone-saffron">' + icon('share') + '</span><span class="grow"><b>ऐप शेयर करें</b></span></button>' +
+      '<button class="card tile-row press" id="resetSettings"><span class="ico tone-maroon">' + icon('reset') + '</span><span class="grow"><b>सेटिंग रीसेट करें</b><small>थीम, लेआउट, अक्षर का आकार, PDF स्टाइल</small></span></button>' +
+      '<p style="color:var(--muted)">वर्शन ' + APP_VERSION + ' · वेब (HTML)</p>';
+  }
+  return settingsFoldersHtml();
+};
+function drawNotifs() {
+  var box = $('#notifList'); if (!box || !Auth.user) return;
+  fetchNotifs().then(function () {
+    if (!$('#notifList')) return;
+    var h = '<h3 class="section-title">एडमिन के संदेश</h3>';
+    h += Notif.msgs.length ? Notif.msgs.map(function (m) {
+      var unread = !(m.seen === true || m.seen === 1 || m.seen === '1');
+      return '<div class="notif-item' + (unread ? ' unread' : '') + '">' + (m.title ? '<b>' + esc(m.title) + '</b>' : '') + '<p>' + esc(m.message || '') + '</p>' + (m.created_at ? '<small>' + esc(m.created_at) + '</small>' : '') + '</div>';
+    }).join('') : '<div class="empty">अभी कोई संदेश नहीं</div>';
+    h += '<h3 class="section-title">फ़ीडबैक के जवाब</h3>';
+    h += Notif.fb.length ? Notif.fb.map(function (it) {
+      var reply = it.admin_reply || it.reply || '';
+      var unread = reply && !(it.seen === true || it.seen === 1 || it.seen === '1');
+      return '<div class="notif-item' + (unread ? ' unread' : '') + '"><small>' + esc(it.created_at || '') + '</small><p>' + esc(it.message || '') + '</p>' + (reply ? '<div class="reply"><b>एडमिन का जवाब:</b> ' + esc(reply) + '</div>' : '<small>अभी जवाब नहीं आया</small>') + '</div>';
+    }).join('') : '<div class="empty">अभी कोई फ़ीडबैक नहीं भेजा गया</div>';
+    $('#notifList').innerHTML = h;
+    ackNotifs();
+  });
+}
+function bindSettingsX() {
+  $$('[data-pdfstyle]').forEach(function (b) { b.addEventListener('click', function () { lsSet('granth-pdf-style', b.getAttribute('data-pdfstyle')); render(); }); });
+  $$('[data-layout]').forEach(function (b) { b.addEventListener('click', function () { lsSet('granth-layout', b.getAttribute('data-layout')); applyDisplayPrefs(); render(); }); });
+  $$('[data-autosync]').forEach(function (b) { b.addEventListener('click', function () { lsSet('granth-autosync', b.getAttribute('data-autosync') === '1'); render(); }); });
+  var fr = $('#fontRange');
+  if (fr) fr.addEventListener('input', function () { var v = parseFloat(fr.value); lsSet('granth-font-scale', v); applyDisplayPrefs(); $('#fontVal').textContent = Math.round(v * 100) + '%'; });
+  var sn = $('#syncNow');
+  if (sn) {
+    cacheStats().then(function (c) { var f = $('#syncFiles'), z = $('#syncSize'); if (f) f.textContent = c.files + ' फ़ाइलें'; if (z) z.textContent = fmtBytes(c.bytes); });
+    sn.addEventListener('click', function () {
+      sn.disabled = true; $('#syncMsg').textContent = 'सिंक हो रहा है…';
+      syncNow().then(function () { $('#syncMsg').textContent = 'सिंक पूरा हुआ'; toast('सिंक पूरा हुआ'); }, function () { $('#syncMsg').textContent = navigator.onLine === false ? 'इंटरनेट नहीं है, सेव की हुई सूची चल रही है' : 'सिंक नहीं हो सका'; })
+        .then(function () { sn.disabled = false; var w = $('#syncWhen'); if (w) w.textContent = fmtWhen(lastSyncAt()); return cacheStats(); })
+        .then(function (c) { var f = $('#syncFiles'), z = $('#syncSize'); if (f) f.textContent = c.files + ' फ़ाइलें'; if (z) z.textContent = fmtBytes(c.bytes); });
+    });
+    $('#clearImg').addEventListener('click', function () {
+      clearImageCache().then(function (n) { toast(n ? n + ' इमेज कैश से हटाई गईं' : 'इमेज कैश पहले से खाली है'); return cacheStats(); }).then(function (c) { var f = $('#syncFiles'), z = $('#syncSize'); if (f) f.textContent = c.files + ' फ़ाइलें'; if (z) z.textContent = fmtBytes(c.bytes); });
+    });
+  }
+  if (S.route.sub === 'downloads') bindGallery();
+  if (S.route.sub === 'notify') drawNotifs();
+  if (S.route.sub === 'support') bindFeedback();
+  var rs = $('#resetSettings');
+  if (rs) rs.addEventListener('click', function () {
+    var s = sheet('<h3>सेटिंग रीसेट करें</h3><p class="sub">सारी सेटिंग पहले जैसी (डिफ़ॉल्ट) हो जाएँगी। डाउनलोड किए ग्रंथ, पेज और PDF नहीं हटेंगे।</p><div class="actions"><button class="btn" data-rs="no">रद्द करें</button><button class="btn primary" data-rs="yes">रीसेट करें</button></div>', true);
+    s.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-rs]'); if (!b) return;
+      if (b.getAttribute('data-rs') === 'yes') {
+        ['granth-theme', 'granth-anim', 'granth-layout', 'granth-font-scale', 'granth-pdf-style', 'granth-autosync'].forEach(function (k) { try { localStorage.removeItem(k); } catch (x) {} });
+        applyTheme(themePref()); document.documentElement.classList.remove('no-anim'); applyDisplayPrefs();
+        closeSheet(); toast('सेटिंग रीसेट हो गई'); render();
+      } else closeSheet();
+    });
+  });
+}
+
+/* ---------- Tatv AI parity: votes, send to admin, PDF actions, ज्ञान चर्चा ---------- */
+var votes = lsGet('granth-ai-votes', {});
+var flagQ = lsGet('granth-ai-flagq', []);
+function aiKey(m, i) { return m.key || ('h' + i + '-' + String(m.text || '').slice(0, 24)); }
+function flushFlags() {
+  if (!flagQ.length) return Promise.resolve();
+  var item = flagQ[0];
+  var body = { iid: iid(), kind: item.kind || 'thumbs_down', lang: 'hi', app_version: APP_VERSION };
+  Object.keys(item).forEach(function (k) { if (k !== 'key') body[k] = item[k]; });
+  return fetch(ADMIN + '/ai/flags', { method: 'POST', headers: appKeyHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) }).then(function (r) {
+    if (r.status >= 200 && r.status < 300) { flagQ.shift(); lsSet('granth-ai-flagq', flagQ); return flushFlags(); }
+    if (r.status === 400 || r.status === 413) { flagQ.shift(); lsSet('granth-ai-flagq', flagQ); return flushFlags(); }
+  }).catch(function () {});
+}
+function queueDown(key, question, answer, reason, quiz) {
+  flagQ = flagQ.filter(function (e) { return e.key !== key; });
+  var it = { key: key, question: String(question || '').slice(0, 500), answer: String(answer || '').slice(0, 2000), reason: String(reason || '').slice(0, 300), chat: 'web', at: new Date().toISOString() };
+  if (quiz) it.quiz = quiz;
+  flagQ.push(it); if (flagQ.length > 50) flagQ.shift();
+  lsSet('granth-ai-flagq', flagQ);
+  return flushFlags();
+}
+function prevQuestion(i) { for (var j = i - 1; j >= 0; j--) if (chat[j].role === 'user') return chat[j].text; return ''; }
+function aiActionsHtml(m, i) {
+  if (m.role === 'user' || m.pending) return '';
+  var k = aiKey(m, i), v = votes[k] || 0;
+  var h = '<div class="ai-acts" data-ai-i="' + i + '">';
+  h += '<button type="button" class="ai-act' + (v === 1 ? ' on' : '') + '" data-vote="1" aria-label="पसंद">' + icon('up') + (v === 1 ? 'पसंद ✓' : 'पसंद') + '</button>';
+  h += '<button type="button" class="ai-act' + (v === -1 ? ' on' : '') + '" data-vote="-1" aria-label="पसंद नहीं">' + icon('down') + (m.flagState === 'sent' ? 'भेजा ✓' : m.flagState === 'queued' ? 'भेजना बाकी' : 'पसंद नहीं') + '</button>';
+  if (m.offerAdmin && !m.adminSent) h += '<button type="button" class="ai-act admin" data-ask-admin>' + icon('send') + 'एडमिन को भेजें</button>';
+  if (m.adminSent) h += '<span class="ai-act">एडमिन को भेजा ✓</span>';
+  return h + '</div>';
+}
+function refPdfHtml(r) {
+  if (r.type !== 'praman' && r.type !== 'granth') return '';
+  var gid = r.type === 'granth' ? r.id : (S.pramanById[r.id] ? S.pramanById[r.id].granth_id : r.granth_id);
+  if (!gid) return '';
+  var g = S.granthById[gid];
+  var h = '<div class="ref-acts"><button type="button" class="ai-act" data-ai-hl="' + esc(gid) + '">' + icon('highlighter') + 'Highlight PDF</button>';
+  if (g && /^https?:/.test(g.granthURL || '')) h += '<button type="button" class="ai-act" data-ai-orig="' + esc(gid) + '">' + icon('book') + 'Original PDF</button>';
+  return h + '</div>';
+}
+var QUIZ_LABELS = ['क', 'ख', 'ग', 'घ', 'ङ', 'च'];
+function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function quizHtml(m, i) {
+  var q = m.quiz; if (!q) return '';
+  var opts = m.quizOpts || q.options || [];
+  var res = m.quizResult;
+  var h = '<div class="quiz-card" data-quiz-i="' + i + '">';
+  h += opts.map(function (o, k) {
+    var cls = '';
+    if (res) {
+      var ck = res.correct_option != null ? norm(res.correct_option) === norm(o) : (res.correct_index != null && q.options[res.correct_index] != null && norm(q.options[res.correct_index]) === norm(o));
+      if (ck) cls = ' right';
+      else if (m.quizPick != null && norm(m.quizPick) === norm(o)) cls = ' wrong';
+    } else if (m.quizPick != null && norm(m.quizPick) === norm(o)) cls = ' on';
+    return '<button type="button" class="quiz-opt' + cls + '" data-quiz-pick="' + esc(o) + '"' + (res || m.quizPick != null ? ' disabled' : '') + '><span class="ql">' + (QUIZ_LABELS[k] || (k + 1)) + ')</span><span>' + esc(o) + '</span></button>';
+  }).join('');
+  if (res) h += '<div class="quiz-verdict ' + (res.correct === true ? 'ok' : res.correct === false ? 'bad' : '') + '">' + (res.correct === true ? '✓ सही' : res.correct === false ? '✗ गलत' : '•') + (res.feedback ? ' · ' + esc(String(res.feedback).replace(/\*\*/g, '')) : '') + '</div>';
+  if (res) h += '<div class="ai-acts"><button type="button" class="ai-act" data-quiz-next>' + icon('chev') + 'नया प्रश्न</button></div>';
+  return h + '</div>';
+}
+function msgHtml(m, i) {
+  i = i == null ? chat.indexOf(m) : i;
+  if (m.role === 'user') return '<div class="msg user">' + esc(m.text) + '</div>';
+  var h = '<div class="msg bot" data-msg-i="' + i + '">' + esc(m.text);
+  if (m.quiz) h += quizHtml(m, i);
+  var refs = (m.refs || []).filter(function (r) { return r.type === 'praman' || r.type === 'topic' || r.type === 'granth'; });
+  if (refs.length) h += '<div class="refs">' + refs.map(function (r) {
+    var route = r.type === 'praman' ? '#/pramans?id=' : r.type === 'topic' ? '#/pramans?topic=' : '#/pramans?granth=';
+    var sub = r.type === 'praman' ? [r.granth, r.topic].filter(Boolean).join(' · ') : (r.type === 'topic' ? 'विषय' : 'ग्रन्थ');
+    return '<button class="ref-card press" data-href="' + route + esc(r.id) + '"><span class="grow"><b>' + esc(r.title || ('#' + r.id)) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="open-btn">खोलें' + icon('chev') + '</span></button>' + refPdfHtml(r);
+  }).join('') + '</div>';
+  var src = (m.sources || []).filter(function (s) { return s.url; }).slice(0, 4);
+  if (src.length) h += '<div class="refs">' + src.map(function (s) { return '<a class="ref-card" target="_blank" rel="noopener" href="' + esc(s.url) + '"><span class="grow"><b>' + esc(s.title || s.book || s.url) + '</b><small>वेब स्रोत</small></span><span class="open-btn">खोलें' + icon('external') + '</span></a>'; }).join('') + '</div>';
+  h += aiActionsHtml(m, i);
+  return h + '</div>';
+}
+var quizMode = false;
+var quizAvoid = lsGet('granth-quiz-recent', []);
+function redrawChat() {
+  var box = $('#chat'); if (!box) return;
+  box.innerHTML = chat.map(function (m, i) { return msgHtml(m, i); }).join('') || '<div class="msg bot">सत साहेब जी 🙏 कोई भी प्रश्न पूछें, मैं ग्रंथों के प्रमाण के साथ जवाब दूँगा।</div>';
+}
+function aiPost(body) {
+  var send = function (tok) {
+    if (tok) body.id_token = tok;
+    return fetch(AI + '/ask', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Granth-Client': 'granth-app-1' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; }); });
+  };
+  return (Auth.user ? Auth.token() : Promise.resolve(null)).then(send);
+}
+function answerToMsg(res, q) {
+  var m;
+  if (res.status === 200 && res.j && typeof res.j.answer === 'string' && res.j.answer.trim()) {
+    var refs = res.j.refs || [];
+    if (!refs.length && Array.isArray(res.j.cited)) refs = res.j.cited.map(function (id) { var p = S.pramanById[id]; return { type: 'praman', id: id, title: p ? p.title : ('प्रमाण #' + id), granth: p ? p.granth_title : '', topic: p ? p.topic_title : '' }; });
+    m = { role: 'bot', text: res.j.answer.trim(), refs: refs, sources: res.j.sources || [], q: q };
+    var offer = res.j.ask_admin === true ? true : (typeof res.j.found === 'boolean' ? !res.j.found : res.j.not_found === true);
+    if (offer) m.offerAdmin = true;
+    if (res.j.next_question && res.j.next_question.id != null && res.j.next_question.text) {
+      var nq = res.j.next_question;
+      m.quiz = { id: String(nq.id), text: String(nq.text), options: (nq.options || []).filter(function (o) { return typeof o === 'string' && o.trim(); }).slice(0, 6), praman_id: nq.praman_id };
+      m.quizOpts = shuffle(m.quiz.options);
+      quizAvoid = [m.quiz.id].concat(quizAvoid.filter(function (x) { return x !== m.quiz.id; })).filter(function (x) { return /^[a-f0-9]{16}$/.test(x); }).slice(0, 50);
+      lsSet('granth-quiz-recent', quizAvoid);
+    }
+    if (res.j.quiz_result) m.quizResult = res.j.quiz_result;
+  } else if (res.status === 429) m = { role: 'bot', text: 'अभी बहुत सारे प्रश्न आ रहे हैं, थोड़ी देर बाद फिर पूछें।' };
+  else m = { role: 'bot', text: 'अभी जवाब नहीं मिल सका, कृपया फिर कोशिश करें।', offerAdmin: true, q: q };
+  return m;
+}
+function chatHistory() { return chat.slice(-8).map(function (m) { return { role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text || '').slice(0, 1500) }; }); }
+function askQuiz(question, replyTo, pickIdx) {
+  var box = $('#chat'); if (!box) return;
+  chat.push({ role: 'user', text: question });
+  var pend = { role: 'bot', text: '', pending: true };
+  redrawChat();
+  box.insertAdjacentHTML('beforeend', '<div class="msg bot" id="quizPend"><span class="typing"><i></i><i></i><i></i></span></div>');
+  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  var body = { question: question.slice(0, 1000), history: chatHistory().slice(0, -1), app_version: APP_VERSION, iid: iid(), mode: 'gyan_charcha' };
+  if (replyTo) body.quiz_reply_to = { question_id: replyTo };
+  if (!replyTo && quizAvoid.length) body.avoid_question_ids = quizAvoid;
+  aiPost(body).then(function (res) {
+    var m = answerToMsg(res, question);
+    if (replyTo && m.quizResult) {
+      var qi = -1;
+      for (var j = chat.length - 1; j >= 0; j--) if (chat[j].quiz && chat[j].quiz.id === replyTo) { qi = j; break; }
+      if (qi < 0) for (var k = chat.length - 1; k >= 0; k--) if (chat[k].quiz && !chat[k].quizResult) { qi = k; break; }
+      if (qi >= 0) { chat[qi].quizResult = m.quizResult; chat[qi].quizPick = question; }
+      delete m.quizResult;
+      // The verdict text stays as its own message only if it adds an explanation.
+    }
+    if (pickIdx != null && replyTo) { /* selection stored above */ }
+    chat.push(m); lsSet('granth-chat', chat.slice(-40));
+    redrawChat();
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  }).catch(function () { chat.push({ role: 'bot', text: 'इंटरनेट नहीं मिल रहा, कनेक्शन जाँचकर फिर पूछें।' }); redrawChat(); });
+}
+function sendToAdmin(i, btn) {
+  var m = chat[i]; if (!m) return;
+  var q = m.q || prevQuestion(i);
+  if (!q || q.trim().length < 3) { toast('प्रश्न नहीं मिला'); return; }
+  btn.disabled = true;
+  var body = { iid: iid(), question: q.trim().slice(0, 500), lang: 'hi', platform: 'web' };
+  (Auth.user ? Auth.token() : Promise.resolve(null)).then(function (tok) {
+    return fetch(ADMIN + '/ai/questions', { method: 'POST', headers: appKeyHeaders(tok ? { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok } : { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+  }).then(function (r) {
+    if (r.status === 200 || r.status === 201 || r.status === 202) { m.adminSent = true; lsSet('granth-chat', chat.slice(-40)); toast('प्रश्न एडमिन को भेज दिया गया'); redrawChat(); }
+    else { btn.disabled = false; toast(r.status === 429 ? 'आज की सीमा पूरी हो गई, कल फिर भेजें' : 'अभी नहीं भेज सके, फिर कोशिश करें'); }
+  }).catch(function () { btn.disabled = false; toast('इंटरनेट नहीं मिल रहा'); });
+}
+function bindAiX() {
+  var box = $('#chat'); if (!box) return;
+  var tools = $('#aiTools');
+  if (tools) tools.addEventListener('click', function (e) {
+    if (e.target.closest('[data-quiz-start]')) { quizMode = true; askQuiz('ज्ञान चर्चा: मुझसे एक प्रश्न पूछिए', null); }
+  });
+  box.addEventListener('click', function (e) {
+    var vb = e.target.closest('[data-vote]');
+    if (vb) {
+      var i = num(vb.closest('[data-ai-i]').getAttribute('data-ai-i')), m = chat[i]; if (!m) return;
+      var k = aiKey(m, i), want = num(vb.getAttribute('data-vote'));
+      if (want === 1) { votes[k] = votes[k] === 1 ? 0 : 1; lsSet('granth-ai-votes', votes); redrawChat(); return; }
+      if (votes[k] === -1) { votes[k] = 0; lsSet('granth-ai-votes', votes); redrawChat(); return; }
+      var s = sheet('<h3>क्या गलत लगा?</h3><p class="sub">चाहें तो कारण लिखें (ज़रूरी नहीं)</p><label class="field"><textarea id="downReason" maxlength="300" placeholder="कारण…"></textarea></label><div class="actions"><button class="btn" data-dn="no">रद्द करें</button><button class="btn primary" data-dn="yes">भेजें</button></div>', true);
+      s.addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-dn]'); if (!b) return;
+        if (b.getAttribute('data-dn') === 'yes') {
+          votes[k] = -1; lsSet('granth-ai-votes', votes);
+          var quiz = null;
+          if (m.quiz) quiz = { question_id: String(m.quiz.id).slice(0, 64), text: String(m.quiz.text).slice(0, 500), options: m.quiz.options.slice(0, 8), correct_index: m.quizResult && m.quizResult.correct_index != null ? m.quizResult.correct_index : null, selected_index: null };
+          m.flagState = 'queued';
+          queueDown(k, m.q || prevQuestion(i), m.text, $('#downReason', s).value, quiz).then(function () { m.flagState = flagQ.some(function (x) { return x.key === k; }) ? 'queued' : 'sent'; lsSet('granth-chat', chat.slice(-40)); redrawChat(); });
+          toast('धन्यवाद, आपकी राय दर्ज हो गई');
+        }
+        closeSheet(); redrawChat();
+      });
+      return;
+    }
+    var ab = e.target.closest('[data-ask-admin]');
+    if (ab) { sendToAdmin(num(ab.closest('[data-msg-i]').getAttribute('data-msg-i')), ab); return; }
+    var hl = e.target.closest('[data-ai-hl]');
+    if (hl) {
+      var gid = hl.getAttribute('data-ai-hl'), list = S.pramansByGranth[gid] || [], g = S.granthById[gid];
+      if (!list.length) { toast('इस ग्रन्थ में प्रमाण नहीं हैं'); return; }
+      toast('PDF बन रही है…');
+      renderPramanPages(list, g ? g.title : '').then(function (b) { return sendToHighlighter(b, (g ? g.title : 'granth').slice(0, 60) + '.pdf'); }).catch(function () { toast('PDF नहीं बन सकी'); });
+      return;
+    }
+    var og = e.target.closest('[data-ai-orig]');
+    if (og) { var g2 = S.granthById[og.getAttribute('data-ai-orig')]; if (g2 && g2.granthURL) openViewer(g2.title, frameUrl(g2.granthURL), g2.granthURL); else toast('Original PDF अभी उपलब्ध नहीं है'); return; }
+    var qp = e.target.closest('[data-quiz-pick]');
+    if (qp && !qp.disabled) {
+      var qi = num(qp.closest('[data-quiz-i]').getAttribute('data-quiz-i')), qm = chat[qi]; if (!qm || !qm.quiz) return;
+      qm.quizPick = qp.getAttribute('data-quiz-pick');
+      askQuiz(qm.quizPick, qm.quiz.id);
+      return;
+    }
+    if (e.target.closest('[data-quiz-next]')) { askQuiz('नया प्रश्न पूछिए', null); }
+  });
+}
+
+/* ---------- presence: GUSER TIME heartbeats (CONTRACT §19.1), same body as Flutter ---------- */
+var PresenceX = { fg: false, timer: null, lastScreen: null, pending: false, token: null };
+function presenceScreen() {
+  var r = S.route || parseRoute(), n = r.name;
+  var s = n === 'dashboard' ? 'home' : n === 'granths' ? (r.params.get('r') ? 'folder' : 'folders') : n === 'pramans' ? ((r.params.get('granth') || r.params.get('id')) ? 'reader' : 'pramans') : n === 'pdfs' ? 'granth-pdfs' : n === 'books' ? 'bhakti-books' : n === 'settings' || n === 'account' ? 'page' : n === 'feedback' ? 'page' : n;
+  s = String(s).toLowerCase();
+  return /^[a-z0-9_-]{1,24}$/.test(s) ? s : null;
+}
+function presenceBody() {
+  var b = { install_id: iid() };
+  if (Auth.user && /^[A-Za-z0-9_-]{1,128}$/.test(Auth.user.uid)) b.uid = Auth.user.uid;
+  var sc = presenceScreen(); if (sc) b.screen = sc;
+  b.platform = 'web';
+  b.app_version = APP_VERSION;
+  return b;
+}
+function presenceSend(kind, closing) {
+  if (kind === 'heartbeat' && PresenceX.pending) return;
+  if (kind === 'heartbeat') PresenceX.pending = true;
+  var done = function () { if (kind === 'heartbeat') PresenceX.pending = false; };
+  var go2 = function (tok) {
+    var b = presenceBody();
+    if (tok) b.id_token = tok;
+    if (tok) PresenceX.token = tok;
+    if (kind === 'heartbeat') PresenceX.lastScreen = b.screen;
+    try {
+      fetch(ADMIN + '/presence/' + kind, { method: 'POST', headers: appKeyHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(b), keepalive: true }).catch(function () {});
+    } catch (e) {}
+    done();
+  };
+  if (closing) { go2(PresenceX.token || Auth.idToken); return; }
+  (Auth.user ? Auth.token().catch(function () { return null; }) : Promise.resolve(null)).then(go2, function () { go2(null); });
+}
+function presenceEnter() {
+  if (PresenceX.fg) return;
+  PresenceX.fg = true;
+  clearInterval(PresenceX.timer);
+  PresenceX.timer = setInterval(function () { if (PresenceX.fg) presenceSend('heartbeat'); }, 20000);
+  presenceSend('heartbeat');
+}
+function presenceLeave() {
+  if (!PresenceX.fg) return;
+  PresenceX.fg = false;
+  clearInterval(PresenceX.timer); PresenceX.timer = null;
+  presenceSend('leave', true);
+}
+function presenceNav() {
+  if (!PresenceX.fg) return;
+  if (presenceScreen() === PresenceX.lastScreen) return;
+  presenceSend('heartbeat');
+}
+function startPresence() {
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') presenceLeave(); else presenceEnter(); });
+  window.addEventListener('pagehide', presenceLeave);
+  window.addEventListener('pageshow', function () { if (document.visibilityState !== 'hidden') presenceEnter(); });
+  if (document.visibilityState !== 'hidden') presenceEnter();
+}
+
+/* ---------- foreground time for /events (fg_s, watch_s) ---------- */
+var fgStart = Date.now(), fgMs = lsGet('granth-fg-ms', 0) || 0;
+function fgTick() { if (document.visibilityState !== 'hidden') { fgMs += Date.now() - fgStart; } fgStart = Date.now(); lsSet('granth-fg-ms', fgMs); }
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') fgTick(); else fgStart = Date.now(); });
+
 function boot() {
   buildChrome();
   $('#app').hidden = false;
@@ -1371,7 +2142,12 @@ function boot() {
   Promise.all([loadConfig(), loadCatalog()]).then(function () { indexData(); render(); renderGate(); });
   loadFirebase();
   checkAppUpdate();
+  installBanner();
+  startPresence();
+  setTimeout(function () { fetchNotifs(); flushFlags(); }, 4000);
+  setInterval(function () { if (lsGet('granth-autosync', true) !== false && navigator.onLine !== false && document.visibilityState !== 'hidden') syncNow().catch(function () {}); }, 120000);
   setTimeout(flushEvents, 8000);
+  setInterval(flushEvents, 60000);
   window.addEventListener('pagehide', flushEvents);
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

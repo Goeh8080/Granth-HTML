@@ -727,8 +727,10 @@ button,input,label,select{padding:10px 14px;border-radius:8px;border:1px solid v
 
 <script async src="https://docs.opencv.org/4.x/opencv.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="lib/pdf.min.js"></script>
+<script>if (!window.pdfjsLib) document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"><\/script>');</script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script>if (!window.jspdf) document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"><\/script>');</script>
 
 <script>
 function toggleTheme() {
@@ -3899,6 +3901,46 @@ function applyScan(){
 
 getDB();
 updateGridOptions();
+
+/* Granth app: auto-load the PDF generated just before opening Highlight PDF (?autoload=1). */
+(function () {
+  if (!/[?&]autoload=1/.test(location.search)) return;
+  function openDb() {
+    return new Promise(function (resolve, reject) {
+      var r = indexedDB.open('granth_pending_highlight_pdf', 1);
+      r.onupgradeneeded = function () { if (!r.result.objectStoreNames.contains('pdf')) r.result.createObjectStore('pdf'); };
+      r.onsuccess = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+    });
+  }
+  function take() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve) {
+        var tx = db.transaction('pdf', 'readwrite');
+        var st = tx.objectStore('pdf');
+        var g = st.get('pending');
+        g.onsuccess = function () { var v = g.result || null; if (v) st.delete('pending'); resolve(v); };
+        g.onerror = function () { resolve(null); };
+      });
+    });
+  }
+  function load(rec) {
+    var blob = rec.blob;
+    var buf = blob.arrayBuffer ? blob.arrayBuffer() : new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.readAsArrayBuffer(blob); });
+    return buf.then(function (ab) { return pdfjsLib.getDocument(new Uint8Array(ab)).promise; }).then(function (doc) {
+      currentLoadedPdfDoc = doc;
+      document.getElementById('pdfInfoText').innerText = 'PDF Loaded (Total Pages: ' + doc.numPages + ')' + (rec.name ? ' - ' + rec.name : '');
+      document.getElementById('pdfControls').style.display = 'flex';
+      document.getElementById('pdfPageInput').value = '1-' + doc.numPages;
+      if (typeof showToast === 'function') showToast('PDF अपने-आप लोड हो गई');
+    });
+  }
+  function start() {
+    if (!window.pdfjsLib) { setTimeout(start, 150); return; }
+    take().then(function (rec) { if (rec && rec.blob) return load(rec); }).catch(function (e) { console.warn('autoload failed', e); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
 </script>
 </body>
 </html>

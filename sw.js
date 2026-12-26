@@ -3,12 +3,16 @@
    so repeat opens come straight from the cache. Dynamic APIs are never cached. */
 'use strict';
 
-var VERSION = 'granth-html-v1';
+var VERSION = 'granth-html-v2';
 var PRECACHE = [
   './',
   './index.html',
   './manifest.json',
   './favicon.png',
+  './highlighter/lib/pdf.worker.min.js',
+  './highlighter/lib/jspdf.umd.min.js',
+  './highlighter/lib/pdf.min.js',
+  './favicon.ico',
   './css/app.css',
   './js/app.js',
   './js/india.js',
@@ -48,6 +52,21 @@ var PRECACHE = [
   './open/index.html',
   './highlighter/',
   './highlighter/index.html',
+  './assets/brand/ebook/covers/bhaktisebhagwantak.jpg',
+  './assets/brand/ebook/covers/andhshradha.jpg',
+  './assets/brand/ebook/covers/garimagitaki.jpg',
+  './assets/brand/ebook/covers/muktibodh.jpg',
+  './assets/brand/ebook/covers/kabirbadayakrishna.jpg',
+  './assets/brand/ebook/covers/gyanganga.jpg',
+  './assets/brand/ebook/covers/kabirsagarkasarlarth.jpg',
+  './assets/brand/ebook/covers/adhyatmgyanroopitobkagola.jpg',
+  './assets/brand/ebook/covers/kkkr.jpg',
+  './assets/brand/ebook/covers/dhartiparavtar.jpg',
+  './assets/brand/ebook/covers/bhaktibodhhindilts1.jpg',
+  './assets/brand/ebook/covers/dhartiuparswarg.jpg',
+  './assets/brand/ebook/covers/jeenekirah.jpg',
+  './assets/brand/ebook/covers/aag.jpg',
+  './assets/brand/ebook/covers/gitateragyanamritfull.jpg',
   './data/config.json',
   './data/content.json',
   './data/topics.json',
