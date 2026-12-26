@@ -1087,7 +1087,15 @@ function renderPramanPages(list, title) {
         wrapText(ctx, p.title, W - 2 * M).forEach(function (l) { if (y > H - 120) { finish(); y = newPage(); } ctx.fillText(l, M, y + 38); y += 52; });
         ctx.fillStyle = '#8B6A4A'; ctx.font = '26px NotoDeva';
         var meta = [p.granth_title, p.topic_title, p.pageNumber && p.pageNumber !== '0' ? 'पेज ' + p.pageNumber : ''].filter(Boolean).join('  ·  ');
-        if (meta) { ctx.fillText(meta.slice(0, 90), M, y + 26); y += 44; }
+        if (meta) {
+          // Full metadata, wrapped over as many lines as it needs (never cut).
+          wrapText(ctx, meta, W - 2 * M).forEach(function (l) {
+            if (y > H - 120) { finish(); y = newPage(); }
+            ctx.fillStyle = '#8B6A4A'; ctx.font = '26px NotoDeva';
+            ctx.fillText(l, M, y + 26); y += 36;
+          });
+          y += 8;
+        }
         var im = imgs[idx];
         if (im) {
           try {
