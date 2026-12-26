@@ -1078,9 +1078,11 @@ function renderPramanPages(list, title) {
         pages.push({ data: dataUrlBytes(cv.toDataURL('image/jpeg', 0.86)), w: W, h: H });
       }
       var y = newPage();
+      var startAt = [];
       if (title) { ctx.fillStyle = '#8B1E24'; ctx.font = '52px YatraOne'; wrapText(ctx, title, W - 2 * M).forEach(function (l) { ctx.fillText(l, M, y + 50); y += 68; }); y += 20; }
       list.forEach(function (p, idx) {
         if (y > H - 300) { finish(); y = newPage(); }
+        startAt[idx] = pages.length + 1;
         ctx.fillStyle = '#8B1E24'; ctx.font = '600 38px NotoDeva';
         wrapText(ctx, p.title, W - 2 * M).forEach(function (l) { if (y > H - 120) { finish(); y = newPage(); } ctx.fillText(l, M, y + 38); y += 52; });
         ctx.fillStyle = '#8B6A4A'; ctx.font = '26px NotoDeva';
@@ -1101,8 +1103,77 @@ function renderPramanPages(list, title) {
         y += 20; ctx.strokeStyle = '#E2CFA9'; ctx.beginPath(); ctx.moveTo(M, y); ctx.lineTo(W - M, y); ctx.stroke(); y += 40;
       });
       finish();
-      return buildPdf(pages);
+      if (!title || !list.length) return buildPdf(pages);
+      var content = pages;
+      var tocPages = renderTocPages(ctx, cv, list, title, startAt, 0);
+      // Page numbers in the सूची shift by the सूची length; redo once that length is known.
+      if (tocPages.length) tocPages = renderTocPages(ctx, cv, list, title, startAt, tocPages.length);
+      return buildPdf(tocPages.concat(content));
     });
+}
+
+/* विषय सूची for a granth PDF: full main text on top, granth · विषय · page below. */
+function tocMain(p) {
+  var d = String(p.description || '').trim();
+  return d || String(p.title || '').trim();
+}
+function tocDetail(p, page) {
+  var parts = [];
+  function add(v) { v = String(v || '').trim(); if (v && parts.indexOf(v) < 0) parts.push(v); }
+  if (String(p.description || '').trim()) add(p.title);
+  add(p.granth_title);
+  if (p.topic_title) add('विषय: ' + p.topic_title);
+  if (page > 0) add('पेज ' + page + ')');
+  return parts.join('  ·  ');
+}
+function renderTocPages(ctx, cv, list, title, startAt, shift) {
+  var W = cv.width, H = cv.height, M = 90;
+  var idxW = 70, textW = W - 2 * M - idxW;
+  var rows = list.map(function (p, i) {
+    ctx.font = '600 32px NotoDeva';
+    var main = wrapText(ctx, tocMain(p), textW);
+    ctx.font = '26px NotoDeva';
+    var detail = tocDetail(p, (startAt[i] || 1) + shift);
+    var det = detail ? wrapText(ctx, detail, textW) : [];
+    var h = 12 + main.length * 46 + (det.length ? 8 + det.length * 38 : 0) + 18;
+    return { i: i, main: main, det: det, h: h };
+  });
+  var pagesRows = [], chunk = [], y = 0, top = 250;
+  rows.forEach(function (r) {
+    if (chunk.length && y + r.h > H - 90) { pagesRows.push(chunk); chunk = []; y = 120; }
+    if (!chunk.length && !pagesRows.length) y = top;
+    if (!chunk.length && pagesRows.length) y = 120;
+    chunk.push(r); y += r.h;
+  });
+  if (chunk.length) pagesRows.push(chunk);
+  return pagesRows.map(function (chunk, pi) {
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+    var yy;
+    if (pi === 0) {
+      ctx.fillStyle = '#8B1E24'; ctx.font = '64px YatraOne'; ctx.textAlign = 'center';
+      ctx.fillText('विषय सूची', W / 2, 110);
+      ctx.fillStyle = '#8B6A4A'; ctx.font = '600 26px NotoDeva';
+      ctx.fillText([title, list.length + ' प्रमाण', 'पेज नंबर के साथ'].filter(Boolean).join('  ·  '), W / 2, 160);
+      ctx.strokeStyle = '#C9A24A'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(W / 2 - 180, 190); ctx.lineTo(W / 2 + 180, 190); ctx.stroke();
+      ctx.textAlign = 'left';
+      yy = 250;
+    } else yy = 120;
+    chunk.forEach(function (r) {
+      var topY = yy + 12;
+      ctx.fillStyle = '#8B6A4A'; ctx.font = '600 28px NotoDeva'; ctx.textAlign = 'left';
+      ctx.fillText((r.i + 1) + '.', M, topY + 30);
+      ctx.fillStyle = '#8B1E24'; ctx.font = '600 32px NotoDeva';
+      r.main.forEach(function (l, k) { ctx.fillText(l, M + idxW, topY + 32 + k * 46); });
+      var by = topY + r.main.length * 46;
+      if (r.det.length) {
+        ctx.fillStyle = '#8B6A4A'; ctx.font = '26px NotoDeva';
+        r.det.forEach(function (l, k) { ctx.fillText(l, M + idxW, by + 8 + 28 + k * 38); });
+      }
+      yy += r.h;
+      ctx.strokeStyle = '#E2CFA9'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(M, yy - 6); ctx.lineTo(W - M, yy - 6); ctx.stroke();
+    });
+    return { data: dataUrlBytes(cv.toDataURL('image/jpeg', 0.86)), w: W, h: H };
+  });
 }
 
 function pdfDone(blob, name) {
