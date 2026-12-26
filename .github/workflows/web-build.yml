@@ -1,0 +1,51 @@
+name: Granth HTML Web Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify JS syntax
+        run: |
+          node --check js/app.js
+          node --check js/india.js
+          node --check sw.js
+
+      - name: Package deploy-ready web bundle
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          rsync -a \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='dist' \
+            --exclude='README.md' \
+            --exclude='.gitignore' \
+            ./ dist/
+          BUILD_ID="${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}"
+          if grep -q '__GRANTH_BUILD__' dist/sw.js; then
+            sed -i "s/__GRANTH_BUILD__/${BUILD_ID}/g" dist/sw.js
+          else
+            sed -i "s/granth-html-v[0-9a-zA-Z_-]*/granth-html-${BUILD_ID}/g" dist/sw.js
+          fi
+          for f in index.html css/app.css js/app.js sw.js about/index.html privacy/index.html terms/index.html .htaccess .well-known/assetlinks.json; do
+            test -s "dist/$f" || { echo "missing dist/$f" >&2; exit 1; }
+          done
+          du -sh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: granth-web
+          path: dist
+          include-hidden-files: true
+          if-no-files-found: error
